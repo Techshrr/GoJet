@@ -21,14 +21,27 @@ upgrade=os.environ.get('NATIVE_UPGRADE')=='1'
 old=package
 if upgrade:
     # Exercise the actual released panel.4 native installation and the new in-place update.
-    old=Path(os.environ['RUNNER_TEMP'])/'native-panel4';old.mkdir()
+    old=Path(os.environ['RUNNER_TEMP'])/'native-panel4'
     name='Linketic-Native-10.0.0-rc.2-panel.4-linux-amd64.zip'
-    run('gh','release','download','v10.0.0-rc.2-panel.4','--repo','Techshrr/GoJet','--pattern',name,'--dir',str(old))
+    # Downloaded before any host-network fixtures start; always verify the pinned release.
     with (old/name).open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()=='65b21618db44e8315df8016d9fd62ad03a23238cd82fc50eb6ce6c88e4e2c1f1'
     with zipfile.ZipFile(old/name) as z:
         for entry in z.namelist():
             assert '/' not in entry and '..' not in entry
         z.extractall(old)
+fixture_pid=None
+def start_fixtures():
+    global fixture_pid
+    fixture_pid=inside('/usr/bin/python3','-c',"import subprocess;print(subprocess.Popen(['/usr/bin/python3','/test/fixtures.py'],stdin=subprocess.DEVNULL,stdout=open('/tmp/fixtures.log','w'),stderr=subprocess.STDOUT,start_new_session=True).pid)")
+    wait(lambda:run('curl','--noproxy','*','-kfsS','--resolve','www.linketic.test:11443:127.0.0.1','https://www.linketic.test:11443/',stderr=subprocess.DEVNULL))
+def stop_fixtures():
+    global fixture_pid
+    if fixture_pid is None:return
+    # nsenter children belong to the CI runner, not the service cgroup.
+    try:inside('/usr/sbin/nginx','-c','/tmp/fixture-proxy.conf','-p','/tmp','-s','quit')
+    except subprocess.CalledProcessError:pass
+    subprocess.run(['sudo','kill','-TERM','--','-'+fixture_pid],check=False)
+    fixture_pid=None
 try:
     run('docker','stop','linketic-ci')
     run('sudo','systemctl','stop','docker.service','docker.socket')
@@ -42,14 +55,16 @@ try:
     inside('/usr/bin/python3','-c',"from pathlib import Path;p=Path('/etc/hosts');p.write_text(p.read_text()+'\\n127.0.0.1 webrisk.googleapis.com challenges.cloudflare.com mail.fixture\\n')")
     inside('/usr/bin/cp','/test/cert.pem','/usr/local/share/ca-certificates/panel-ci.crt');inside('/usr/sbin/update-ca-certificates')
     # A supervised fixture keeps its lifetime independent of the command shell.
-    inside('/usr/bin/python3','-c',"import subprocess;subprocess.Popen(['/usr/bin/python3','/test/fixtures.py'],stdin=subprocess.DEVNULL,stdout=open('/tmp/fixtures.log','w'),stderr=subprocess.STDOUT,start_new_session=True)")
+    start_fixtures()
     wait(lambda:run('curl','--noproxy','*','-kfsS','--resolve','www.linketic.test:11443:127.0.0.1','https://www.linketic.test:11443/install/',stderr=subprocess.DEVNULL))
     for script in ['browser.mjs','customer.mjs']:subprocess.run(['node','panel/tests/'+script],env={**os.environ,'NATIVE_TEST':'1'},check=True)
     if upgrade:
+        stop_fixtures()
         run('sudo','python3',str(package/'upgrade.py'))
         run('sudo','python3',str(package/'upgrade.py')) # a repeat is a no-op
-        inside('/usr/bin/python3','-c',"import subprocess;subprocess.Popen(['/usr/bin/python3','/test/fixtures.py'],stdin=subprocess.DEVNULL,stdout=open('/tmp/fixtures.log','w'),stderr=subprocess.STDOUT,start_new_session=True)")
+        start_fixtures()
     subprocess.run(['node','panel/tests/links.mjs'],env={**os.environ,'NATIVE_TEST':'1'},check=True)
+    stop_fixtures()
     run('sudo','systemctl','restart','linketic.service')
     names=['platformapi','redirectengine','analyticsworker','analyticsreconciler','mailworker','fileworker','operationsmonitor','logreceiver','webrisk']
     wait(lambda:all(any(r.startswith(n+' ') and 'RUNNING' in r for r in inside('/usr/bin/supervisorctl','status').splitlines()) for n in names))
@@ -57,6 +72,7 @@ try:
     assert json.loads(inside('/usr/bin/cat','/var/lib/linketic/private/installed.json'))['schema']=='gojet.panel-install.v1'
     (artifact/'native-acceptance.json').write_text(json.dumps({'passed':True,'host':'Ubuntu 24.04 x86_64','manager':'systemd','docker_service_stopped':True,'browser_installation':True,'customer_flows':True,'upgrade_from':'10.0.0-rc.2-panel.4' if upgrade else None,'application_upgrade':upgrade,'link_business_flows':True,'restart_persistence':True,'services':names},indent=2)+'\n')
 finally:
+    stop_fixtures()
     for f in list(artifact.glob('*')):
         if f.name in saved and (f.name in ('browser.json','customer-full.json','links.json') or f.read_bytes()!=saved[f.name]):f.rename(artifact/(('native-upgrade-' if upgrade else 'native-')+f.name))
     for name,data in saved.items():(artifact/name).write_bytes(data)

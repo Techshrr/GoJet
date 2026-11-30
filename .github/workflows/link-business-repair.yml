@@ -77,6 +77,12 @@ jobs:
         run: python3 panel/tests/upgrade_panel4.py
       - name: Build Docker-free systemd package
         run: python3 native/package.py --output "$RUNNER_TEMP/linketic-native-delivery"
+      - name: Fetch pinned native upgrade baseline before host-network fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-panel4"
+          gh release download v10.0.0-rc.2-panel.4 --repo Techshrr/GoJet --pattern Linketic-Native-10.0.0-rc.2-panel.4-linux-amd64.zip --dir "$RUNNER_TEMP/native-panel4"
       - name: Native installation with Docker stopped
         env:
           GH_TOKEN: ${{ github.token }}
