@@ -4,7 +4,7 @@ import fcntl,hashlib,json,os,shutil,subprocess,tarfile,tempfile,time,urllib.requ
 from pathlib import Path
 ROOT=Path('/opt/linketic-native')
 DATA=Path('/var/lib/linketic-native')
-PATHS=('opt/gojet/panel/bin','opt/gojet/current/static','opt/linketic/launch.py')
+PATHS=('opt/gojet/panel/bin','opt/gojet/current/static','opt/gojet/current/static-apps.conf','opt/linketic/launch.py')
 SERVICES=('platformapi','redirectengine','analyticsworker','analyticsreconciler','mailworker','fileworker','operationsmonitor','logreceiver','webrisk')
 
 def sha(p):
