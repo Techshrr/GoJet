@@ -70,18 +70,18 @@ export default function LinkCreatePage() {
           <div><p className="links-eyebrow">LINKS</p><h1>Create link</h1><p>Create the base link first. Routing and A/B are configured from Link Detail after creation.</p></div>
           <Link to="/app/links" className="links-secondary-link">Back to links</Link>
         </header>
-        {!runtime ? <InlineMessage variant="warning">Production Workspace identity is not available until P12/P15 provides the authoritative context.</InlineMessage> : null}
+        {!runtime ? <InlineMessage variant="warning">Your workspace could not be loaded. Please sign in again.</InlineMessage> : null}
         {apiError ? <InlineMessage variant={apiError.status === 409 ? 'warning' : 'danger'}>{apiError.message} <strong>{apiError.code}</strong></InlineMessage> : null}
 
         <form className="links-form" onSubmit={submit}>
           <Card as="section" className="links-form-section">
             <h2>Destination and short URL</h2>
-            <TextField id="link-destination" label="Destination URL" type="url" required value={destination} onChange={(event) => setDestination(event.currentTarget.value)} placeholder="https://example.com/page" helpText="Changing a reachable destination creates a new safety fingerprint." />
+            <TextField id="link-destination" label="Destination URL" type="url" required value={destination} onChange={(event) => setDestination(event.currentTarget.value)} placeholder="https://example.com/page" helpText="Your destination is checked automatically before the link can redirect." />
             <SelectField id="link-domain-kind" label="Domain authority" value={domainKind} onChange={(event) => setDomainKind(event.currentTarget.value as 'official' | 'custom')} options={[
-              { value: 'official', label: 'Official GoJet domain' },
-              { value: 'custom', label: 'Custom domain — requires P06 authority' },
+              { value: 'official', label: 'Linketic domain' },
+              { value: 'custom', label: 'Custom domain' },
             ]} />
-            <TextField id="link-hostname" label="Hostname" required value={hostname} onChange={(event) => setHostname(event.currentTarget.value)} placeholder="go.example.com" helpText={domainKind === 'custom' ? 'P05 fails closed until P06 confirms entitlement, ownership, DNS, HTTPS and domain risk.' : 'Use an eligible official hostname.'} />
+            <TextField id="link-hostname" label="Hostname" required value={hostname} onChange={(event) => setHostname(event.currentTarget.value)} placeholder="go.example.com" helpText={domainKind === 'custom' ? 'Use a verified custom domain from your workspace.' : 'Use an eligible official hostname.'} />
             <TextField id="link-code" label="Custom code" required value={code} onChange={(event) => setCode(event.currentTarget.value)} placeholder="launch" pattern="(?:[A-Za-z0-9_]|-)+" />
             <TextField id="link-title" label="Title" value={title} onChange={(event) => setTitle(event.currentTarget.value)} placeholder="Campaign landing page" />
             <SelectField id="link-redirect-status" label="Redirect status" value={String(redirectStatus)} onChange={(event) => setRedirectStatus(Number(event.currentTarget.value) as LinkCreateInput['redirect_status'])} options={[
@@ -97,7 +97,7 @@ export default function LinkCreatePage() {
             <TextField id="link-expires" label="Expiration" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.currentTarget.value)} />
             <TextField id="link-click-limit" label="Click limit" type="number" min="1" step="1" value={clickLimit} onChange={(event) => setClickLimit(event.currentTarget.value)} placeholder="No limit" />
             <Checkbox label="One-time link" checked={oneTime} onChange={(event) => setOneTime(event.currentTarget.checked)} />
-            <TextField id="link-password" label="Password protection" type="password" minLength={8} maxLength={256} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} helpText="Optional. The plaintext is sent only for this mutation; platformapi stores a salted verifier and never returns it." />
+            <TextField id="link-password" label="Password protection" type="password" minLength={8} maxLength={256} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} helpText="Optional. Visitors will need this password to continue." />
             <SelectField id="link-campaign-owner" label="Campaign" disabled value="" options={[{ value: '', label: 'Campaign authority not yet available' }]} helpText="Campaign records are owned by the Campaign/Analytics node." />
             <SelectField id="link-tags-owner" label="Tags" disabled value="" options={[{ value: '', label: 'Tag authority not yet available' }]} helpText="Workspace tag records are owned by P12." />
             <TextField id="link-change-reason" label="Change reason" required value={changeReason} onChange={(event) => setChangeReason(event.currentTarget.value)} helpText="Stored with immutable version and audit history." />

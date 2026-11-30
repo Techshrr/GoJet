@@ -42,6 +42,9 @@ func updateAccessConfig(current AccessConfig, request accessRequest) (AccessConf
 }
 
 func publicLink(link Link) map[string]any {
+	// Historical records may contain JSON null. Public collections are always arrays.
+	if link.Routing == nil { link.Routing = []RoutingRule{} }
+	if link.AB == nil { link.AB = []ABVariant{} }
 	return map[string]any{
 		"id":                  link.ID,
 		"workspace_id":        link.WorkspaceID,

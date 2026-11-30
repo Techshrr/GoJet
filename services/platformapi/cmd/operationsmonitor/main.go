@@ -123,7 +123,7 @@ func main() {
 	}
 	processor := &trust.ProviderPolicyProcessor{
 		Store:             store,
-		Provider:          trust.SemanticProviderClient{Name: providerName, Endpoint: providerEndpoint, HTTPClient: trust.NewInspectionHTTPClient(nil, nil)},
+		Provider:          trust.SemanticProviderClient{Name: providerName, Endpoint: providerEndpoint, HTTPClient: trust.NewSemanticProviderHTTPClient(providerEndpoint)},
 		Policy:            policy,
 		ActorID:           workerID,
 		LocalSafetyPassed: true,
@@ -175,7 +175,10 @@ func main() {
 	}
 
 	runIteration := func(ctx context.Context) error {
+		_, reconcileErr := store.ReconcileDestinationScans(ctx, policyVersion, workerID, time.Now().UTC(), 100)
+		if reconcileErr != nil { logger.Warn("operationsmonitor scan reconciliation failed") }
 		worked, iterationErr := worker.RunOnce(ctx)
+		if iterationErr == nil { iterationErr = reconcileErr }
 		if iterationErr != nil {
 			logger.Warn("operationsmonitor risk iteration failed", "worked", worked)
 		}

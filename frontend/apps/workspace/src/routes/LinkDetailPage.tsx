@@ -85,6 +85,7 @@ export default function LinkDetailPage() {
     queryKey: ['link-risk', runtime?.workspaceId, numericId, draft?.risk_fingerprint],
     enabled: client !== null && runtime !== null && draft !== null && numericId > 0,
     queryFn: () => client!.risk(runtime!.workspaceId, numericId),
+    refetchInterval: query => query.state.data?.state === 'allow' ? 30000 : 3000,
   });
   const historyQuery = useQuery({
     queryKey: ['link-history', runtime?.workspaceId, numericId],
@@ -104,9 +105,10 @@ export default function LinkDetailPage() {
     onSuccess: async (updated) => {
       const fingerprintChanged = draft !== null && draft.risk_fingerprint !== updated.risk_fingerprint;
       setDraft(updated);
+      queryClient.setQueryData(['link', runtime?.workspaceId, numericId], updated);
       setNewPassword('');
       setClearPassword(false);
-      setRiskNotice(fingerprintChanged ? 'Reachable-target edits invalidated the previous decision. Redirects remain fail-closed until this exact fingerprint receives allow.' : null);
+      setRiskNotice(fingerprintChanged ? 'Destination saved. A new safety check will run automatically.' : null);
       await queryClient.invalidateQueries({ queryKey: ['links', runtime?.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ['link-history', runtime?.workspaceId, numericId] });
       await queryClient.invalidateQueries({ queryKey: ['link-risk', runtime?.workspaceId, numericId] });
@@ -132,9 +134,10 @@ export default function LinkDetailPage() {
     onSuccess: async (restored) => {
       const fingerprintChanged = draft !== null && draft.risk_fingerprint !== restored.risk_fingerprint;
       setDraft(restored);
+      queryClient.setQueryData(['link', runtime?.workspaceId, numericId], restored);
       setNewPassword('');
       setClearPassword(false);
-      setRiskNotice(fingerprintChanged ? 'Restore created a new version with a changed reachable-target set. A new exact-current risk decision is required.' : null);
+      setRiskNotice(fingerprintChanged ? 'Version restored. The destination will be checked automatically.' : null);
       await queryClient.invalidateQueries({ queryKey: ['link-history', runtime?.workspaceId, numericId] });
       await queryClient.invalidateQueries({ queryKey: ['links', runtime?.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ['link-risk', runtime?.workspaceId, numericId] });
@@ -180,24 +183,24 @@ export default function LinkDetailPage() {
           <Link to="/app/links" className="links-secondary-link">Back to links</Link>
         </header>
 
-        {!runtime ? <InlineMessage variant="warning">Production Workspace identity is unavailable until P12/P15 provides authoritative authentication context.</InlineMessage> : null}
+        {!runtime ? <InlineMessage variant="warning">Your workspace could not be loaded. Please sign in again.</InlineMessage> : null}
         {linkQuery.isError ? <InlineMessage variant="danger">This link could not be loaded.</InlineMessage> : null}
         {apiError ? <InlineMessage variant={apiError.status === 409 ? 'warning' : 'danger'}>{apiError.message} <strong>{apiError.code}</strong></InlineMessage> : null}
-        {riskNotice ? <InlineMessage variant="warning">{riskNotice}</InlineMessage> : null}
-        {riskQuery.isError ? <InlineMessage variant="danger">Destination-risk authority is unavailable. Redirects remain fail-closed.</InlineMessage> : null}
-        {riskState === 'allow' ? <InlineMessage variant="success">The exact-current destination fingerprint is allowed. Redirectengine may proceed to routing and access checks.</InlineMessage> : null}
-        {riskState === 'review' ? <InlineMessage variant="warning">The exact-current destination fingerprint is under review. Customer redirects remain fail-closed.</InlineMessage> : null}
-        {riskState === 'block' ? <InlineMessage variant="danger">The exact-current destination fingerprint is blocked. Customer redirects are denied.</InlineMessage> : null}
-        {riskState === 'missing' ? <InlineMessage variant="warning">No current destination-risk decision exists for this fingerprint. Customer redirects remain fail-closed.</InlineMessage> : null}
-        {riskState === 'malformed' ? <InlineMessage variant="danger">The current destination-risk decision is malformed and is treated as unsafe.</InlineMessage> : null}
-        {riskState === 'stale' ? <InlineMessage variant="warning">The destination-risk decision is stale. A fresh decision is required before redirecting.</InlineMessage> : null}
+        {riskNotice && riskState !== 'allow' ? <InlineMessage variant="warning">{riskNotice}</InlineMessage> : null}
+        {riskQuery.isError ? <InlineMessage variant="danger">The safety check is temporarily unavailable. This link cannot redirect yet.</InlineMessage> : null}
+        {riskState === 'allow' ? <InlineMessage variant="success">Safety check passed. This link can redirect when it is active and its access requirements are met.</InlineMessage> : null}
+        {riskState === 'review' ? <InlineMessage variant="warning">This destination needs review. Redirects are paused.</InlineMessage> : null}
+        {riskState === 'block' ? <InlineMessage variant="danger">This destination was flagged as unsafe. Redirects are blocked.</InlineMessage> : null}
+        {riskState === 'missing' ? <InlineMessage variant="warning">This destination is awaiting a safety check. This page updates automatically.</InlineMessage> : null}
+        {riskState === 'malformed' ? <InlineMessage variant="danger">The safety check could not be confirmed. Redirects are paused.</InlineMessage> : null}
+        {riskState === 'stale' ? <InlineMessage variant="warning">The safety check has expired. A new check will run automatically.</InlineMessage> : null}
 
         {draft ? (
           <>
             <Card as="section" className="links-risk-card">
-              <div><strong>Destination safety state</strong><span className="links-state" data-state={riskState ?? 'unknown'}>{riskQuery.isPending ? 'checking' : riskState ?? 'unavailable'}</span></div>
-              <div><strong>Current fingerprint</strong><code>{draft.risk_fingerprint}</code></div>
-              <p>Redirectengine only emits a customer 3xx after an exact-current allow decision for this fingerprint. Domain trust never substitutes for destination trust.</p>
+              <div><strong>Destination safety state</strong><span className="links-state" data-state={riskState ?? 'unknown'}>{riskQuery.isPending ? 'Checking…' : ({ allow: 'Passed', review: 'Needs review', block: 'Blocked', missing: 'Awaiting check', stale: 'Checking again', malformed: 'Unavailable' }[riskState ?? 'missing'])}</span></div>
+              
+              <p>Destinations are checked automatically before visitors can continue.</p>
             </Card>
             <Tabs tabs={tabs.map((tab) => ({ ...tab }))} activeId={activeTab} onChange={(id) => setActiveTab(id as TabId)} ariaLabel="Link detail sections" />
 
@@ -207,7 +210,7 @@ export default function LinkDetailPage() {
                   <Card as="section" className="links-form-section">
                     <h2>Overview</h2>
                     <TextField id="detail-title" label="Title" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.currentTarget.value })} />
-                    <TextField id="detail-destination" label="Primary destination" type="url" value={draft.primary_destination} onChange={(event) => setDraft({ ...draft, primary_destination: event.currentTarget.value })} helpText="Any reachable-target change produces a new fingerprint and returns the link to fail-closed safety state." />
+                    <TextField id="detail-destination" label="Primary destination" type="url" value={draft.primary_destination} onChange={(event) => setDraft({ ...draft, primary_destination: event.currentTarget.value })} helpText="Changing the destination starts a new safety check before redirects resume." />
                     <TextField id="detail-hostname" label="Hostname" value={draft.hostname} onChange={(event) => setDraft({ ...draft, hostname: event.currentTarget.value })} />
                     <TextField id="detail-code" label="Code" value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.currentTarget.value })} />
                     <SelectField id="detail-status" label="Lifecycle status" value={draft.status === 'paused' ? 'paused' : 'active'} onChange={(event) => setDraft({ ...draft, status: event.currentTarget.value as 'active' | 'paused' })} options={[{ value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }]} />
@@ -219,7 +222,8 @@ export default function LinkDetailPage() {
                 {activeTab === 'routing' ? (
                   <Card as="section" className="links-form-section">
                     <h2>Smart routing</h2>
-                    <p>Risk evaluation always happens before these rules. In P05, the first enabled matching rule wins; A/B is used only when no routing rule matches.</p>
+                    <p>The first matching rule chooses the destination. If none matches, the link uses A/B testing or its primary destination.</p>
+                    {draft.routing.length === 0 ? <p>No routing rules yet. Visitors use the primary destination unless A/B testing is enabled.</p> : null}
                     {draft.routing.map((rule, index) => (
                       <div className="links-rule" key={rule.id}>
                         <TextField id={`route-id-${index}`} label="Rule ID" value={rule.id} onChange={(event) => updateRouting(index, { id: event.currentTarget.value })} />
@@ -239,7 +243,8 @@ export default function LinkDetailPage() {
                 {activeTab === 'ab' ? (
                   <Card as="section" className="links-form-section">
                     <h2>A/B Test</h2>
-                    <p>Enabled weights must total exactly 100 and every enabled destination is included in the safety fingerprint.</p>
+                    <p>Split visitors between destinations. Enabled weights must add up to 100; each destination is checked for safety.</p>
+                    {draft.ab.length === 0 ? <p>No variants yet. Add destinations to split traffic between them.</p> : null}
                     {draft.ab.map((variant, index) => (
                       <div className="links-rule" key={variant.id}>
                         <TextField id={`ab-id-${index}`} label="Variant ID" value={variant.id} onChange={(event) => updateVariant(index, { id: event.currentTarget.value })} />
@@ -256,7 +261,7 @@ export default function LinkDetailPage() {
                 {activeTab === 'utm' ? (
                   <Card as="section" className="links-form-section">
                     <h2>UTM</h2>
-                    <p>UTM mutation is applied only after risk allow and after routing/A-B target selection.</p>
+                    <p>Add campaign parameters to the destination URL for analytics.</p>
                     <TextField id="utm-source" label="Source" value={draft.utm.source ?? ''} onChange={(event) => setDraft({ ...draft, utm: { ...draft.utm, source: event.currentTarget.value } })} />
                     <TextField id="utm-medium" label="Medium" value={draft.utm.medium ?? ''} onChange={(event) => setDraft({ ...draft, utm: { ...draft.utm, medium: event.currentTarget.value } })} />
                     <TextField id="utm-campaign" label="Campaign" value={draft.utm.campaign ?? ''} onChange={(event) => setDraft({ ...draft, utm: { ...draft.utm, campaign: event.currentTarget.value } })} />
@@ -268,11 +273,11 @@ export default function LinkDetailPage() {
                 {activeTab === 'access' ? (
                   <Card as="section" className="links-form-section">
                     <h2>Access</h2>
-                    <InlineMessage variant="info">Password protection is currently <strong>{draft.access.password_protected ? 'enabled' : 'disabled'}</strong>. The stored verifier is never returned to Workspace clients.</InlineMessage>
+                    <InlineMessage variant="info">Password protection is currently <strong>{draft.access.password_protected ? 'enabled' : 'disabled'}</strong>. Visitors must enter the password before continuing.</InlineMessage>
                     <TextField id="detail-expires" label="Expiration" type="datetime-local" value={draft.expires_at ? draft.expires_at.slice(0, 16) : ''} onChange={(event) => setDraft({ ...draft, expires_at: event.currentTarget.value ? new Date(event.currentTarget.value).toISOString() : null })} />
                     <TextField id="detail-click-limit" label="Click limit" type="number" min="1" value={draft.click_limit ?? ''} onChange={(event) => setDraft({ ...draft, click_limit: event.currentTarget.value ? Number(event.currentTarget.value) : null })} />
                     <Checkbox label="One-time link" checked={draft.one_time} onChange={(event) => setDraft({ ...draft, one_time: event.currentTarget.checked })} />
-                    <TextField id="detail-password" label={draft.access.password_protected ? 'Replace password' : 'Add password'} type="password" minLength={8} maxLength={256} autoComplete="new-password" value={newPassword} onChange={(event) => { setNewPassword(event.currentTarget.value); if (event.currentTarget.value) setClearPassword(false); }} helpText="Leave empty to preserve the current setting. A submitted plaintext password is hashed server-side and is never returned." />
+                    <TextField id="detail-password" label={draft.access.password_protected ? 'Replace password' : 'Add password'} type="password" minLength={8} maxLength={256} autoComplete="new-password" value={newPassword} onChange={(event) => { setNewPassword(event.currentTarget.value); if (event.currentTarget.value) setClearPassword(false); }} helpText="Leave empty to keep the current password." />
                     <Checkbox label="Remove password protection" checked={clearPassword} disabled={!draft.access.password_protected || Boolean(newPassword)} onChange={(event) => { setClearPassword(event.currentTarget.checked); if (event.currentTarget.checked) setNewPassword(''); }} />
                   </Card>
                 ) : null}
@@ -285,7 +290,7 @@ export default function LinkDetailPage() {
                     <SelectField id="detail-redirect-status" label="Redirect status" value={String(draft.redirect_status)} onChange={(event) => setDraft({ ...draft, redirect_status: Number(event.currentTarget.value) as LinkRecord['redirect_status'] })} options={[
                       { value: '301', label: '301' }, { value: '302', label: '302' }, { value: '307', label: '307' }, { value: '308', label: '308' },
                     ]} />
-                    <InlineMessage variant="warning">Delete is version-checked and creates immutable history/audit evidence. It does not expose the destination after deletion.</InlineMessage>
+                    <InlineMessage variant="warning">Deleting this link stops its redirects.</InlineMessage>
                     <Button variant="destructive" disabled={readOnly || deleteMutation.isPending || !reason.trim()} onClick={() => deleteMutation.mutate()}>Delete link</Button>
                   </Card>
                 ) : null}
@@ -294,6 +299,7 @@ export default function LinkDetailPage() {
                   <Card as="section" className="links-form-section">
                     <h2>History</h2>
                     {historyQuery.isPending ? <p role="status">Loading history…</p> : null}
+                    {historyQuery.isError ? <InlineMessage variant="danger">History could not be loaded. Please try again.</InlineMessage> : null}
                     {historyQuery.data?.items.map((version) => (
                       <article className="links-history-row" key={version.version}>
                         <div><strong>Version {version.version}</strong><span>{version.actor_id}</span></div>

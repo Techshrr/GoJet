@@ -32,7 +32,7 @@ try:
     # A supervised fixture keeps its lifetime independent of the command shell.
     inside('/usr/bin/python3','-c',"import subprocess;subprocess.Popen(['/usr/bin/python3','/test/fixtures.py'],stdin=subprocess.DEVNULL,stdout=open('/tmp/fixtures.log','w'),stderr=subprocess.STDOUT,start_new_session=True)")
     wait(lambda:run('curl','--noproxy','*','-kfsS','--resolve','www.linketic.test:11443:127.0.0.1','https://www.linketic.test:11443/install/',stderr=subprocess.DEVNULL))
-    for script in ['browser.mjs','customer.mjs']:subprocess.run(['node','panel/tests/'+script],env={**os.environ,'NATIVE_TEST':'1'},check=True)
+    for script in ['browser.mjs','customer.mjs','links.mjs']:subprocess.run(['node','panel/tests/'+script],env={**os.environ,'NATIVE_TEST':'1'},check=True)
     run('sudo','systemctl','restart','linketic.service')
     names=['platformapi','redirectengine','analyticsworker','analyticsreconciler','mailworker','fileworker','operationsmonitor','logreceiver','webrisk']
     wait(lambda:all(any(r.startswith(n+' ') and 'RUNNING' in r for r in inside('/usr/bin/supervisorctl','status').splitlines()) for n in names))

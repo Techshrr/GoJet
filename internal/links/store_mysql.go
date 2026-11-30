@@ -147,7 +147,7 @@ func normalizeBehavior(primary string, routing []RoutingRule, variants []ABVaria
 		variants = []ABVariant{}
 	}
 
-	normalizedRouting := append([]RoutingRule(nil), routing...)
+	normalizedRouting := append([]RoutingRule{}, routing...)
 	for i := range normalizedRouting {
 		if !normalizedRouting[i].Enabled {
 			continue
@@ -159,7 +159,7 @@ func normalizeBehavior(primary string, routing []RoutingRule, variants []ABVaria
 		normalizedRouting[i].Destination = normalized
 	}
 
-	normalizedAB := append([]ABVariant(nil), variants...)
+	normalizedAB := append([]ABVariant{}, variants...)
 	if err := ValidateABWeights(normalizedAB); err != nil {
 		return "", nil, nil, "", err
 	}

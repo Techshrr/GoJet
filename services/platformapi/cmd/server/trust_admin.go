@@ -199,7 +199,7 @@ func buildAdminDomainRiskService(store *trust.Store, testAuth bool) (*trust.Doma
 	provider := trust.SemanticProviderClient{
 		Name:       providerName,
 		Endpoint:   endpoint,
-		HTTPClient: trust.NewInspectionHTTPClient(nil, nil),
+		HTTPClient: trust.NewSemanticProviderHTTPClient(endpoint),
 	}
 	return trust.NewDomainRiskService(store, policy, provider)
 }

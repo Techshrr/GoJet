@@ -168,6 +168,11 @@ function buildQuery(filters: LinkListFilters): string {
   return serialized ? `?${serialized}` : '';
 }
 
+// Accept legacy null collections during rolling upgrades without mutating cached responses.
+function normalizeLink(record: LinkRecord): LinkRecord {
+  return { ...record, routing: record.routing ?? [], ab: record.ab ?? [] };
+}
+
 export class GoJetLinksClient {
   private readonly baseUrl: string;
   private readonly headers: (() => HeadersInit) | undefined;
@@ -196,11 +201,11 @@ export class GoJetLinksClient {
   }
 
   list(workspaceId: string, filters: LinkListFilters = {}): Promise<LinkListResponse> {
-    return this.request(`/api/workspaces/${encodeURIComponent(workspaceId)}/links${buildQuery(filters)}`);
+    return this.request<LinkListResponse>(`/api/workspaces/${encodeURIComponent(workspaceId)}/links${buildQuery(filters)}`).then(data => ({ ...data, items: (data.items ?? []).map(normalizeLink) }));
   }
 
   get(workspaceId: string, linkId: number): Promise<LinkRecord> {
-    return this.request(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}`);
+    return this.request<LinkRecord>(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}`).then(normalizeLink);
   }
 
   risk(workspaceId: string, linkId: number): Promise<LinkRiskResponse> {
@@ -208,15 +213,15 @@ export class GoJetLinksClient {
   }
 
   create(workspaceId: string, input: LinkCreateInput): Promise<LinkRecord> {
-    return this.request(`/api/workspaces/${encodeURIComponent(workspaceId)}/links`, {
+    return this.request<LinkRecord>(`/api/workspaces/${encodeURIComponent(workspaceId)}/links`, {
       method: 'POST', body: JSON.stringify(input),
-    });
+    }).then(normalizeLink);
   }
 
   update(workspaceId: string, linkId: number, input: LinkUpdateInput): Promise<LinkRecord> {
-    return this.request(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}`, {
+    return this.request<LinkRecord>(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}`, {
       method: 'PATCH', body: JSON.stringify(input),
-    });
+    }).then(normalizeLink);
   }
 
   remove(workspaceId: string, linkId: number, expectedVersion: number, changeReason: string): Promise<void> {
@@ -226,14 +231,14 @@ export class GoJetLinksClient {
   }
 
   history(workspaceId: string, linkId: number): Promise<{ items: LinkVersionRecord[] }> {
-    return this.request(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}/history`);
+    return this.request<{ items: LinkVersionRecord[] }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}/history`).then(data => ({ items: (data.items ?? []).map(item => ({ ...item, snapshot: normalizeLink(item.snapshot) })) }));
   }
 
   restore(workspaceId: string, linkId: number, expectedVersion: number, restoreVersion: number, changeReason: string): Promise<LinkRecord> {
-    return this.request(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}/restore`, {
+    return this.request<LinkRecord>(`/api/workspaces/${encodeURIComponent(workspaceId)}/links/${linkId}/restore`, {
       method: 'POST',
       body: JSON.stringify({ expected_version: expectedVersion, restore_version: restoreVersion, change_reason: changeReason }),
-    });
+    }).then(normalizeLink);
   }
 
   bulk(workspaceId: string, action: BulkLinkAction, items: Array<{ id: number; version: number }>, changeReason: string): Promise<BulkLinkResponse> {
