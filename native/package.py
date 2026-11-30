@@ -3,7 +3,7 @@ Docker is a build tool only; the recipient uses systemd and Python 3.
 """
 import argparse, hashlib, json, os, shutil, subprocess, tarfile, tempfile, zipfile
 from pathlib import Path
-VERSION='10.0.0-rc.2-panel.4'
+VERSION='10.0.0-rc.2-panel.5'
 def run(*args):return subprocess.check_output(args,text=True).strip()
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -30,7 +30,8 @@ def main():
         assert manifest['source']==os.environ['GITHUB_SHA']
         assert sha(stage/'linketic-runtime.tar.gz')==manifest['runtime_sha256']
         evidence=json.loads(Path('artifacts/panel/native-acceptance.json').read_text());assert evidence['passed'] is True
-        for name in ['native-acceptance.json','native-browser.json','native-customer-full.json']:
+        for name in ['native-acceptance.json','native-browser.json','native-customer-full.json','native-links.json','native-upgrade-native-acceptance.json','native-upgrade-links.json']:
+            assert json.loads((Path('artifacts/panel')/name).read_text())['passed'] is True
             shutil.copyfile(Path('artifacts/panel')/name,stage/name)
         archive_stage(out,stage);return
     stage=out/'native';stage.mkdir(exist_ok=False)
@@ -43,7 +44,7 @@ def main():
                     if member.name.split('/')[0] in ('dev','proc','sys','run','test') or member.isdev():continue
                     target.addfile(member,source.extractfile(member) if member.isfile() else None)
     finally:run('docker','rm',container)
-    shutil.copyfile('native/install.py',stage/'install.py');shutil.copyfile('native/INSTALL-ZH.md',stage/'INSTALL-ZH.md')
+    shutil.copyfile('native/upgrade.py',stage/'upgrade.py');shutil.copyfile('native/install.py',stage/'install.py');shutil.copyfile('native/INSTALL-ZH.md',stage/'INSTALL-ZH.md')
     (stage/'native-release.json').write_text(json.dumps({'schema':'linketic.native-runtime.v1','version':VERSION,'source':os.environ['GITHUB_SHA'],'runtime_sha256':sha(stage/'linketic-runtime.tar.gz'),'workflow':'https://github.com/Techshrr/GoJet/actions/runs/'+os.environ['GITHUB_RUN_ID'],'requires_docker':False,'service_manager':'systemd','data_directory':'/var/lib/linketic-native'},indent=2)+'\n')
     archive_stage(out,stage)
 if __name__=='__main__':main()

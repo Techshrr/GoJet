@@ -243,7 +243,7 @@ export default function LinkDetailPage() {
                 {activeTab === 'ab' ? (
                   <Card as="section" className="links-form-section">
                     <h2>A/B Test</h2>
-                    <p>Split visitors between destinations. Enabled weights must add up to 100; each destination is checked for safety.</p>
+                    <p>Use at least two destinations to split visitors. Enabled weights must add up to 100; each destination is checked for safety.</p>
                     {draft.ab.length === 0 ? <p>No variants yet. Add destinations to split traffic between them.</p> : null}
                     {draft.ab.map((variant, index) => (
                       <div className="links-rule" key={variant.id}>
