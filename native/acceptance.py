@@ -1,11 +1,19 @@
 """CI-only systemd acceptance, run on an ephemeral GitHub Ubuntu VM."""
-import hashlib,json,os,subprocess,time,zipfile
+import hashlib,json,os,socket,subprocess,time,zipfile
 from pathlib import Path
 
 def run(*args,**kw):return subprocess.check_output(args,text=True,**kw).strip()
 def inside(*args):
     pid=run('systemctl','show','linketic.service','-p','MainPID','--value')
     return run('sudo','nsenter','--target',pid,'--mount','--root','--wd','--',*args)
+def legacy_ports_free():
+    # The released panel.4 preflight does not use SO_REUSEADDR, so allow
+    # connections from the previous native acceptance to leave TIME_WAIT.
+    for port in (18080,33306,36379,8080,8081,9089,9170,9443):
+        with socket.socket() as probe:
+            try:probe.bind(('127.0.0.1',port))
+            except OSError:return False
+    return True
 def wait(check,seconds=180):
     end=time.monotonic()+seconds
     while time.monotonic()<end:
@@ -46,6 +54,7 @@ try:
     run('docker','stop','linketic-ci')
     run('sudo','systemctl','stop','docker.service','docker.socket')
     assert subprocess.run(['systemctl','is-active','--quiet','docker.service']).returncode!=0
+    if upgrade:wait(legacy_ports_free,seconds=100)
     run('sudo','env','INSTALL_ACCESS_CODE=CiNativeAccessCode1234567890','python3',str(old/'install.py'),'--site-url','https://www.linketic.test:11443')
     wait(lambda:'RUNNING' in inside('/usr/bin/supervisorctl','status','wizard'))
     # Fail before browser initialization when a foundational service cannot start.
