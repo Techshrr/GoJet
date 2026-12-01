@@ -1,0 +1,64 @@
+name: Publish verified Linketic panel.5
+on:
+  push:
+    branches: [publish/link-business-panel5]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Techshrr/GoJet
+      TESTED: e2c7d2abcf9ddd23d099d675b384f0a27b588dd2
+      RUN_ID: '46485599712'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e2c7d2abcf9ddd23d099d675b384f0a27b588dd2
+          persist-credentials: false
+      - name: Verify acceptance and download its packages
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          python3 - <<'PY'
+          import json, os
+          run=json.load(open('run.json'))
+          assert run['conclusion']=='success' and run['head_sha']==os.environ['TESTED']
+          assert run['path']=='.github/workflows/link-business-repair.yml'
+          PY
+          gh run download "$RUN_ID" --name "link-business-delivery-$TESTED" --dir delivery
+          gh run download "$RUN_ID" --name "panel-installer-$TESTED" --dir evidence
+      - name: Check both packages and their acceptance records
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json,os,shutil,zipfile
+          source=os.environ['TESTED']
+          version='10.0.0-rc.2-panel.5'
+          out=Path('verified')
+          out.mkdir()
+          for edition,meta in [('Panel','release.json'),('Native','native-release.json')]:
+              name=f'Linketic-{edition}-{version}-linux-amd64.zip'
+              archive,=Path('delivery').rglob(name)
+              checksum=archive.with_suffix('.zip.sha256')
+              digest,filename=checksum.read_text().strip().split('  ',1)
+              assert filename==name
+              with archive.open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==digest
+              with zipfile.ZipFile(archive) as z:
+                  assert z.testzip() is None
+                  manifest=json.loads(z.read(meta))
+                  assert manifest['source']==source and manifest['version']==version
+                  for row in z.read('SHA256SUMS').decode().splitlines():
+                      expected,member=row.split('  ',1)
+                      with z.open(member) as f: assert hashlib.file_digest(f,'sha256').hexdigest()==expected
+              shutil.move(archive,out/name)
+              shutil.copyfile(checksum,out/checksum.name)
+          names=['browser','customer-full','links','upgrade','native-acceptance','native-links','native-upgrade-native-acceptance','native-upgrade-links']
+          checks={name:json.loads((Path('evidence')/(name+'.json')).read_text())['passed'] for name in names}
+          assert all(value is True for value in checks.values())
+          (out/'ACCEPTANCE.json').write_text(json.dumps(dict(source=source,run=os.environ['RUN_ID'],checks=checks),indent=2)+'\n')
+          PY
+      - name: Release verified packages
+        run: |
+          gh release create v10.0.0-rc.2-panel.5 verified/* --target "$TESTED" --title "Linketic panel.5 — 短链详情与自动安全检测修复" --prerelease --notes-file panel/RELEASE-NOTES.md
